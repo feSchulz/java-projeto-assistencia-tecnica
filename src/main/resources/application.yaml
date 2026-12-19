@@ -23,8 +23,24 @@ spring:
 
 logging:
   level:
-    root: trace
-    br.com.feSchulz: DEBUG
+    root: INFO
+    com.assitenciaTecnica.logos: INFO
+    org.hibernate.SQL: WARN
+    org.hibernate.orm: WARN
+    org.hibernate.engine: WARN
+    org.springframework.security: WARN
+    org.springframework.web: WARN
+    org.springframework.orm: WARN
+    org.springframework.jdbc: WARN
+    org.springframework.aop: WARN
+    org.springframework.web.filter: WARN
+    org.springframework.beans: WARN
+    com.github.dozermapper: WARN
+    com.microsoft.sqlserver: WARN
+    com.zaxxer.hikari: WARN
+    org.apache.catalina: WARN
+    org.apache.coyote: WARN
+    org.apache.tomcat: WARN
 
 springdoc:
   paths-to-match: /api/**/v1/**

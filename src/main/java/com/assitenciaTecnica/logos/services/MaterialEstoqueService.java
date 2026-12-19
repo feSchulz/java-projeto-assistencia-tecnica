@@ -11,7 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.assitenciaTecnica.logos.data.dto.MaterialEstoqueDTO;
 import com.assitenciaTecnica.logos.data.dto.PaginaDTO;
-import com.assitenciaTecnica.logos.mapper.ObjectMapper;
 import com.assitenciaTecnica.logos.model.MaterialEstoque;
 import com.assitenciaTecnica.logos.repositories.MaterialEstoqueRepository;
 import com.assitenciaTecnica.logos.repositories.PecaOrdemServicoRepository;
@@ -24,19 +23,57 @@ public class MaterialEstoqueService {
     @Autowired
     private PecaOrdemServicoRepository pecaOrdemServicoRepository;
 
+    // Montagem manual (sem Dozer): marca e modelo já vêm como entidades gerenciadas
+    // do controller; o Dozer falha ao copiar esses objetos.
+    private MaterialEstoque montarMaterial(MaterialEstoqueDTO dto) {
+        MaterialEstoque material = new MaterialEstoque();
+        material.setId(dto.getId());
+        material.setNome(dto.getNome());
+        material.setCodigo(dto.getCodigo());
+        material.setDescricao(dto.getDescricao());
+        material.setMarca(dto.getMarca());
+        material.setModelo(dto.getModelo());
+        material.setQuantidadeEstoque(dto.getQuantidadeEstoque());
+        material.setEstoqueMinimo(dto.getEstoqueMinimo());
+        material.setValorUnitario(dto.getValorUnitario());
+        material.setStatus(dto.getStatus());
+        return material;
+    }
+
+    private MaterialEstoqueDTO paraDTO(MaterialEstoque m) {
+        MaterialEstoqueDTO dto = new MaterialEstoqueDTO();
+        dto.setId(m.getId());
+        dto.setNome(m.getNome());
+        dto.setCodigo(m.getCodigo());
+        dto.setDescricao(m.getDescricao());
+        dto.setMarca(m.getMarca());
+        dto.setModelo(m.getModelo());
+        dto.setQuantidadeEstoque(m.getQuantidadeEstoque());
+        dto.setEstoqueMinimo(m.getEstoqueMinimo());
+        dto.setValorUnitario(m.getValorUnitario());
+        dto.setStatus(m.getStatus());
+        return dto;
+    }
+
+    private List<MaterialEstoqueDTO> paraDTOs(List<MaterialEstoque> lista) {
+        return lista.stream().map(this::paraDTO).toList();
+    }
+
     public void salvar(MaterialEstoqueDTO dto) {
-        MaterialEstoque material = ObjectMapper.parseObject(dto, MaterialEstoque.class);
-        materialEstoqueRepository.save(material);
+        materialEstoqueRepository.save(montarMaterial(dto));
     }
 
     public MaterialEstoqueDTO buscarPorId(Long id) {
         MaterialEstoque material = materialEstoqueRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Material não encontrado"));
-        return ObjectMapper.parseObject(material, MaterialEstoqueDTO.class);
+        return paraDTO(material);
     }
 
     public void atualizar(MaterialEstoqueDTO dto) {
-        MaterialEstoque material = ObjectMapper.parseObject(dto, MaterialEstoque.class);
+        MaterialEstoque material = montarMaterial(dto);
+        // O DTO não traz o campo "ativo": mantém o valor já gravado.
+        materialEstoqueRepository.findById(dto.getId())
+                .ifPresent(existente -> material.setAtivo(existente.getAtivo()));
         materialEstoqueRepository.save(material);
     }
 
@@ -61,8 +98,7 @@ public class MaterialEstoqueService {
     }
 
     public List<MaterialEstoqueDTO> findAll() {
-        List<MaterialEstoque> materiais = materialEstoqueRepository.findAllAtivos();
-        return ObjectMapper.parseListObjects(materiais, MaterialEstoqueDTO.class);
+        return paraDTOs(materialEstoqueRepository.findAllAtivos());
     }
 
     public PaginaDTO<MaterialEstoqueDTO> buscarPaginado(int page, int size, String q, boolean abaixoMinimo) {
@@ -71,14 +107,13 @@ public class MaterialEstoqueService {
                 Sort.by(Sort.Direction.ASC, "nome"));
         Page<MaterialEstoque> resultado = materialEstoqueRepository.buscar(
                 PaginaDTO.textoBusca(q), abaixoMinimo, pageable);
-        return PaginaDTO.de(resultado,
-                ObjectMapper.parseListObjects(resultado.getContent(), MaterialEstoqueDTO.class));
+        return PaginaDTO.de(resultado, paraDTOs(resultado.getContent()));
     }
 
     public List<MaterialEstoqueDTO> buscarPorNome(String nome) {
         List<MaterialEstoque> materiais = materialEstoqueRepository.findByNomeContainingIgnoreCase(nome).stream()
                 .filter(m -> !Boolean.FALSE.equals(m.getAtivo()))
                 .toList();
-        return ObjectMapper.parseListObjects(materiais, MaterialEstoqueDTO.class);
+        return paraDTOs(materiais);
     }
 }

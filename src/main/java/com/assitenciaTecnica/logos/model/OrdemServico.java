@@ -14,6 +14,7 @@ import java.util.GregorianCalendar;
 import java.util.List;
 import com.assitenciaTecnica.logos.model.enums.StatusOrdemServico;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 @Entity
 @Table(name="ordemservico")
@@ -66,6 +67,9 @@ public class OrdemServico {
 
 
 
+    // Ignorado pelo Jackson: sem isso há dois setters "status" (Long e enum) e a
+    // desserialização de PecaOrdemServicoDTO falha. O setter oficial é o do enum.
+    @JsonIgnore
     public void setStatus(Long status) {
         this.status = status;
     }
@@ -87,6 +91,7 @@ public class OrdemServico {
         return StatusOrdemServico.fromCodigo(status);
     }
 
+    @JsonProperty("status")
     public void setStatus(StatusOrdemServico status) {
         this.status = status.getCodigo();
     }

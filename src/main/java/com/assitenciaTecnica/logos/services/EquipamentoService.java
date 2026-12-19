@@ -23,19 +23,49 @@ public class EquipamentoService {
     private OrdemServicoRepository ordemServicoRepository;
 
     public void salvar(EquipamentoDTO dto) {
-        Equipamento equipamento = ObjectMapper.parseObject(dto,Equipamento.class);
+        Equipamento equipamento = montarEquipamento(dto);
         equipamentoRepository.save(equipamento);
     }
 
     public EquipamentoDTO buscarPorId(Long id) {
         Equipamento equipamento = equipamentoRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Equipamento não encontrado"));
-        return ObjectMapper.parseObject(equipamento, EquipamentoDTO.class);
+        return paraDTO(equipamento);
     }
 
     public void atualizar(EquipamentoDTO dto) {
-        Equipamento equipamento = ObjectMapper.parseObject(dto, Equipamento.class);
+        Equipamento equipamento = montarEquipamento(dto);
+        // O DTO não traz o campo "ativo": mantém o valor já gravado.
+        equipamentoRepository.findById(dto.getId())
+                .ifPresent(existente -> equipamento.setAtivo(existente.getAtivo()));
         equipamentoRepository.save(equipamento);
+    }
+
+    // Os relacionamentos (marca, modelo, cliente) já vêm como entidades gerenciadas
+    // do controller; são repassados direto, sem o Dozer, que falha ao copiar o grafo
+    // Cliente -> Usuario -> Endereco -> Cidade.
+    private Equipamento montarEquipamento(EquipamentoDTO dto) {
+        Equipamento equipamento = new Equipamento();
+        equipamento.setId(dto.getId());
+        equipamento.setEquipamento(dto.getEquipamento());
+        equipamento.setMarca(dto.getMarca());
+        equipamento.setModelo(dto.getModelo());
+        equipamento.setCliente(dto.getCliente());
+        return equipamento;
+    }
+
+    private EquipamentoDTO paraDTO(Equipamento e) {
+        EquipamentoDTO dto = new EquipamentoDTO();
+        dto.setId(e.getId());
+        dto.setEquipamento(e.getEquipamento());
+        dto.setMarca(e.getMarca());
+        dto.setModelo(e.getModelo());
+        dto.setCliente(e.getCliente());
+        return dto;
+    }
+
+    private List<EquipamentoDTO> paraDTOs(List<Equipamento> lista) {
+        return lista.stream().map(this::paraDTO).toList();
     }
 
     /**
@@ -60,7 +90,7 @@ public class EquipamentoService {
 
     public List<EquipamentoDTO> findAll() {
         List<Equipamento> equipamentos = equipamentoRepository.findAllAtivos();
-        return ObjectMapper.parseListObjects(equipamentos, EquipamentoDTO.class);
+        return paraDTOs(equipamentos);
     }
 
     public PaginaDTO<EquipamentoDTO> buscarPaginado(int page, int size, String q) {
@@ -69,12 +99,12 @@ public class EquipamentoService {
                 Sort.by(Sort.Direction.ASC, "equipamento"));
         Page<Equipamento> resultado = equipamentoRepository.buscar(PaginaDTO.textoBusca(q), pageable);
         return PaginaDTO.de(resultado,
-                ObjectMapper.parseListObjects(resultado.getContent(), EquipamentoDTO.class));
+                paraDTOs(resultado.getContent()));
     }
 
     // Todos os equipamentos do cliente (inclusive inativos: aparecem no histórico do cliente).
     public List<EquipamentoDTO> buscarPorCliente(Long clienteId) {
         List<Equipamento> equipamentos = equipamentoRepository.findByCliente_Id(clienteId);
-        return ObjectMapper.parseListObjects(equipamentos, EquipamentoDTO.class);
+        return paraDTOs(equipamentos);
     }
 }

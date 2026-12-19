@@ -35,7 +35,7 @@ public class FuncionarioService {
     private PasswordEncoder passwordEncoder;
 
     public void salvar(FuncionarioDTO dto) {
-        Funcionario funcionario = ObjectMapper.parseObject(dto, Funcionario.class);
+        Funcionario funcionario = montarFuncionario(dto);
         funcionario.setSenha(passwordEncoder.encode(dto.getSenha()));
         funcionarioRepository.save(funcionario);
     }
@@ -44,7 +44,8 @@ public class FuncionarioService {
         Funcionario existente = funcionarioRepository.findById(dto.getId())
                 .orElseThrow(() -> new RuntimeException("Funcionario não encontrado"));
 
-        Funcionario atualizado = ObjectMapper.parseObject(dto, Funcionario.class);
+        Funcionario atualizado = montarFuncionario(dto);
+        atualizado.setAtivo(existente.getAtivo());
 
         if (dto.getSenha() != null && !dto.getSenha().isBlank()) {
             // veio senha nova em texto puro -> gera hash novo
@@ -57,17 +58,40 @@ public class FuncionarioService {
         funcionarioRepository.save(atualizado);
     }
 
+    // Montagem manual (sem Dozer): o Dozer falha ao copiar Usuario -> Endereco -> Cidade.
+    private Funcionario montarFuncionario(FuncionarioDTO dto) {
+        Funcionario funcionario = new Funcionario();
+        funcionario.setId(dto.getId());
+        funcionario.setLogin(dto.getLogin());
+        funcionario.setPapel(dto.getPapel());
+        funcionario.setUsuario(dto.getUsuario());
+        return funcionario;
+    }
+
+    private FuncionarioDTO paraDTO(Funcionario f) {
+        FuncionarioDTO dto = new FuncionarioDTO();
+        dto.setId(f.getId());
+        dto.setLogin(f.getLogin());
+        dto.setPapel(f.getPapel());
+        dto.setUsuario(f.getUsuario());
+        return dto;
+    }
+
+    private List<FuncionarioDTO> paraDTOs(List<Funcionario> lista) {
+        return lista.stream().map(this::paraDTO).toList();
+    }
+
     public List<FuncionarioDTO> buscarPorNome(String nome) {
         List<Funcionario> funcionarios = funcionarioRepository.findByUsuario_NomeIgnoreCase(nome).stream()
                 .filter(f -> !Boolean.FALSE.equals(f.getAtivo()))
                 .toList();
-        return ObjectMapper.parseListObjects(funcionarios, FuncionarioDTO.class);
+        return paraDTOs(funcionarios);
     }
 
     public List<FuncionarioDTO> findAll() {
         // Só funcionários ativos (os inativados ficam só no banco).
         List<Funcionario> funcionarios = funcionarioRepository.findAllAtivos();
-        return ObjectMapper.parseListObjects(funcionarios, FuncionarioDTO.class);
+        return paraDTOs(funcionarios);
     }
 
     /**
@@ -99,7 +123,7 @@ public class FuncionarioService {
     public FuncionarioDTO buscarPorId(Long id) {
         Funcionario funcionario = funcionarioRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Funcionario não encontrado"));
-        return ObjectMapper.parseObject(funcionario, FuncionarioDTO.class);
+        return paraDTO(funcionario);
     }
 
     // ---- Tela "Meu perfil" -------------------------------------------------

@@ -8,7 +8,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.assitenciaTecnica.logos.data.dto.PecaOrdemServicoDTO;
-import com.assitenciaTecnica.logos.mapper.ObjectMapper;
 import com.assitenciaTecnica.logos.model.MaterialEstoque;
 import com.assitenciaTecnica.logos.model.PecaOrdemServico;
 import com.assitenciaTecnica.logos.model.enums.StatusMaterial;
@@ -48,7 +47,7 @@ public class PecaOrdemServicoService {
         material.setQuantidadeEstoque(material.getQuantidadeEstoque() - dto.getQuantidade());
         materialEstoqueRepository.save(material);
 
-        PecaOrdemServico peca = ObjectMapper.parseObject(dto, PecaOrdemServico.class);
+        PecaOrdemServico peca = montarPeca(dto, new PecaOrdemServico());
         pecaOrdemServicoRepository.save(peca);
     }
 
@@ -89,24 +88,50 @@ public class PecaOrdemServicoService {
         material.setQuantidadeEstoque(material.getQuantidadeEstoque() - dto.getQuantidade());
         materialEstoqueRepository.save(material);
 
-        PecaOrdemServico peca = ObjectMapper.parseObject(dto, PecaOrdemServico.class);
+        PecaOrdemServico peca = montarPeca(dto, existente);
         pecaOrdemServicoRepository.save(peca);
+    }
+
+    // Montagem manual (sem Dozer): o Dozer falha ao copiar MaterialEstoque -> Modelo.
+    private PecaOrdemServico montarPeca(PecaOrdemServicoDTO dto, PecaOrdemServico peca) {
+        peca.setId(dto.getId());
+        peca.setOrdemServico(dto.getOrdemServico());
+        peca.setMaterial(dto.getMaterial());
+        peca.setQuantidade(dto.getQuantidade());
+        peca.setValorUnitario(dto.getValorUnitario());
+        peca.setValorTotal(dto.getValorTotal());
+        peca.setStatus(dto.getStatus());
+        return peca;
+    }
+
+    private PecaOrdemServicoDTO paraDTO(PecaOrdemServico peca) {
+        PecaOrdemServicoDTO dto = new PecaOrdemServicoDTO();
+        dto.setId(peca.getId());
+        dto.setOrdemServico(peca.getOrdemServico());
+        dto.setMaterial(peca.getMaterial());
+        dto.setQuantidade(peca.getQuantidade());
+        dto.setValorUnitario(peca.getValorUnitario());
+        dto.setValorTotal(peca.getValorTotal());
+        dto.setStatus(peca.getStatus());
+        return dto;
+    }
+
+    private List<PecaOrdemServicoDTO> paraDTOs(List<PecaOrdemServico> lista) {
+        return lista.stream().map(this::paraDTO).toList();
     }
 
     public PecaOrdemServicoDTO buscarPorId(Long id) {
         PecaOrdemServico peca = pecaOrdemServicoRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Peça de ordem de serviço não encontrada"));
-        return ObjectMapper.parseObject(peca, PecaOrdemServicoDTO.class);
+        return paraDTO(peca);
     }
 
     public List<PecaOrdemServicoDTO> findAll() {
-        List<PecaOrdemServico> pecas = pecaOrdemServicoRepository.findAll();
-        return ObjectMapper.parseListObjects(pecas, PecaOrdemServicoDTO.class);
+        return paraDTOs(pecaOrdemServicoRepository.findAll());
     }
 
     public List<PecaOrdemServicoDTO> buscarPorOrdemServico(Long ordemServicoId) {
-        List<PecaOrdemServico> pecas = pecaOrdemServicoRepository.findByOrdemServico_Id(ordemServicoId);
-        return ObjectMapper.parseListObjects(pecas, PecaOrdemServicoDTO.class);
+        return paraDTOs(pecaOrdemServicoRepository.findByOrdemServico_Id(ordemServicoId));
     }
 
     // Exclui a peça e devolve a quantidade usada de volta ao estoque do material.

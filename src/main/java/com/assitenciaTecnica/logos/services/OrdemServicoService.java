@@ -48,11 +48,64 @@ public class OrdemServicoService {
     // Criação / edição / exclusão
     // ------------------------------------------------------------------
 
+    // O frontend envia o prazo como instante ISO (UTC, ex.: 2027-02-02T02:59:59Z). Sem normalizar,
+    // o Hibernate grava o horário de parede do UTC como se fosse do fuso padrão da JVM, e o valor
+    // salvo fica deslocado (ex.: 05:59:59Z). Aqui mantemos o mesmo instante, no fuso padrão da JVM.
+    private GregorianCalendar normalizarInstante(GregorianCalendar original) {
+        if (original == null) return null;
+        GregorianCalendar normalizado = new GregorianCalendar();
+        normalizado.setTimeInMillis(original.getTimeInMillis());
+        return normalizado;
+    }
+
+    // Montagem manual (sem Dozer): o Dozer falha ao copiar Cliente -> Usuario -> Endereco -> Cidade.
+    private OrdemServico montarOS(OrdemServicoDTO dto) {
+        OrdemServico os = new OrdemServico();
+        os.setId(dto.getId());
+        os.setDescricaoCliente(dto.getDescricaoCliente());
+        os.setDescricaoTecnico(dto.getDescricaoTecnico());
+        os.setPrazoConclusao(normalizarInstante(dto.getPrazoConclusao()));
+        os.setValor(dto.getValor());
+        os.setValorOrcado(dto.getValorOrcado());
+        os.setValorMaoDeObra(dto.getValorMaoDeObra());
+        os.setGarantiaDias(dto.getGarantiaDias());
+        os.setEquipamento(dto.getEquipamento());
+        os.setCliente(dto.getCliente());
+        os.setFuncionarioResponsavel(dto.getFuncionarioResponsavel());
+        return os;
+    }
+
+    private OrdemServicoDTO paraDTO(OrdemServico os) {
+        OrdemServicoDTO dto = new OrdemServicoDTO();
+        dto.setId(os.getId());
+        dto.setDescricaoCliente(os.getDescricaoCliente());
+        dto.setDescricaoTecnico(os.getDescricaoTecnico());
+        dto.setDataAbertura(os.getDataAbertura());
+        dto.setPrazoConclusao(os.getPrazoConclusao());
+        dto.setDataConclusao(os.getDataConclusao());
+        dto.setValor(os.getValor());
+        dto.setValorOrcado(os.getValorOrcado());
+        dto.setValorMaoDeObra(os.getValorMaoDeObra());
+        dto.setGarantiaDias(os.getGarantiaDias());
+        dto.setEquipamento(os.getEquipamento());
+        dto.setCliente(os.getCliente());
+        dto.setFuncionarioResponsavel(os.getFuncionarioResponsavel());
+        dto.setStatus(os.getStatus());
+        return dto;
+    }
+
+    private List<OrdemServicoDTO> paraDTOs(List<OrdemServico> lista) {
+        return lista.stream().map(this::paraDTO).toList();
+    }
+
     @Transactional
     public void salvar(OrdemServicoDTO os) {
-        OrdemServico osModel = ObjectMapper.parseObject(os, OrdemServico.class);
+        OrdemServico osModel = montarOS(os);
+        // Campos controlados pelo sistema: data de abertura é agora; valor começa em zero.
+        osModel.setDataAbertura(new GregorianCalendar());
+        if (osModel.getValor() == null) osModel.setValor(0d);
 
-        StatusOrdemServico status = osModel.getStatus();
+        StatusOrdemServico status = os.getStatus();
         aplicarStatus(osModel, null, status);
 
         OrdemServico salva = repositoryOrdemServico.save(osModel);
@@ -69,7 +122,7 @@ public class OrdemServicoService {
 
         if (os.getDescricaoCliente() != null) existente.setDescricaoCliente(os.getDescricaoCliente());
         if (os.getDescricaoTecnico() != null) existente.setDescricaoTecnico(os.getDescricaoTecnico());
-        if (os.getPrazoConclusao() != null) existente.setPrazoConclusao(os.getPrazoConclusao());
+        if (os.getPrazoConclusao() != null) existente.setPrazoConclusao(normalizarInstante(os.getPrazoConclusao()));
         if (os.getValor() != null) existente.setValor(os.getValor());
         if (os.getValorOrcado() != null) existente.setValorOrcado(os.getValorOrcado());
         if (os.getValorMaoDeObra() != null) existente.setValorMaoDeObra(os.getValorMaoDeObra());
@@ -152,7 +205,7 @@ public class OrdemServicoService {
         repositoryOrdemServico.save(os);
         registrarHistorico(id, antigo, novo, pedido.getObservacao());
 
-        return ObjectMapper.parseObject(os, OrdemServicoDTO.class);
+        return paraDTO(os);
     }
 
     @Transactional(readOnly = true)
@@ -232,7 +285,7 @@ public class OrdemServicoService {
         }
 
         repositoryOrdemServico.save(os);
-        return ObjectMapper.parseObject(os, OrdemServicoDTO.class);
+        return paraDTO(os);
     }
 
     // ------------------------------------------------------------------
@@ -240,8 +293,7 @@ public class OrdemServicoService {
     // ------------------------------------------------------------------
 
     public List<OrdemServicoDTO> findAll() {
-        List<OrdemServico> os = repositoryOrdemServico.findAll();
-        return ObjectMapper.parseListObjects(os,OrdemServicoDTO.class);
+        return paraDTOs(repositoryOrdemServico.findAll());
     }
 
     public PaginaDTO<OrdemServicoDTO> buscarPaginado(int page, int size, String q, Long status, boolean atrasadas) {
@@ -257,24 +309,21 @@ public class OrdemServicoService {
                 new GregorianCalendar(),
                 pageable);
 
-        return PaginaDTO.de(resultado,
-                ObjectMapper.parseListObjects(resultado.getContent(), OrdemServicoDTO.class));
+        return PaginaDTO.de(resultado, paraDTOs(resultado.getContent()));
     }
 
     public OrdemServicoDTO buscarPorId(Long id) {
         OrdemServico osModel = repositoryOrdemServico.findById(id)
                 .orElseThrow(() -> new RuntimeException("Ordem de serviço não encontrada"));
-        return ObjectMapper.parseObject(osModel,OrdemServicoDTO.class);
+        return paraDTO(osModel);
     }
 
     public List<OrdemServicoDTO> buscarPorCliente(Long clienteId) {
-        List<OrdemServico> os = repositoryOrdemServico.findByCliente_Id(clienteId);
-        return ObjectMapper.parseListObjects(os, OrdemServicoDTO.class);
+        return paraDTOs(repositoryOrdemServico.findByCliente_Id(clienteId));
     }
 
     public List<OrdemServicoDTO> buscarPorStatus(Long status) {
-        List<OrdemServico> os = repositoryOrdemServico.findByStatus(status);
-        return ObjectMapper.parseListObjects(os, OrdemServicoDTO.class);
+        return paraDTOs(repositoryOrdemServico.findByStatus(status));
     }
 
     // ------------------------------------------------------------------

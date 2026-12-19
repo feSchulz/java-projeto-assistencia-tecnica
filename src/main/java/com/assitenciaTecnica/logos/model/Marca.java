@@ -5,10 +5,10 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.List;
 @Entity
 @Table(name="marca")
@@ -21,9 +21,9 @@ public class Marca implements Serializable {
 	@Column(nullable = false, unique = true)
 	private String nome;
 
-	@OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
-	@JoinColumn(name = "marca_id") // cria a FK na tabela cidade
-	private List<Modelo> modelos;
+	// Lado inverso: a FK marca_id está em Modelo.marca (evita o INSERT com marca_id NULL).
+	@OneToMany(mappedBy = "marca", cascade = CascadeType.ALL, orphanRemoval = true)
+	private List<Modelo> modelos = new ArrayList<>();
 
 
 	public Long getId() {

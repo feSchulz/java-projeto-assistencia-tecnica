@@ -5,6 +5,8 @@ import com.assitenciaTecnica.logos.data.dto.ClienteDTO;
 import com.assitenciaTecnica.logos.data.dto.PaginaDTO;
 import com.assitenciaTecnica.logos.mapper.ObjectMapper;
 import com.assitenciaTecnica.logos.model.Cliente;
+import com.assitenciaTecnica.logos.model.Endereco;
+import com.assitenciaTecnica.logos.model.Usuario;
 import com.assitenciaTecnica.logos.repositories.ClienteRepository;
 import com.assitenciaTecnica.logos.repositories.OrdemServicoRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,7 +27,7 @@ public class ClienteService {
     private OrdemServicoRepository ordemServicoRepository;
 
     public void salvar(ClienteDTO dto) {
-        Cliente cliente = ObjectMapper.parseObject(dto,Cliente.class);
+        Cliente cliente = montarCliente(dto);
         clienteRepository.save(cliente);
     }
 
@@ -33,25 +35,94 @@ public class ClienteService {
         List<Cliente> modelCliente = clienteRepository.findByUsuario_NomeIgnoreCase(termo).stream()
                 .filter(c -> !Boolean.FALSE.equals(c.getAtivo()))
                 .toList();
-        return ObjectMapper.parseListObjects(modelCliente, ClienteDTO.class);
+        return paraDTOs(modelCliente);
     }
 
     public ClienteDTO buscarPorId(Long id) {
         Cliente cliente = clienteRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Cliente não encontrado"));
-        return ObjectMapper.parseObject(cliente, ClienteDTO.class);
+        return paraDTO(cliente);
     }
 
     public void atualizar(ClienteDTO dto) {
-
-        Cliente cliente = ObjectMapper.parseObject(dto, Cliente.class);
+        Cliente cliente = montarCliente(dto);
+        // O DTO não traz o campo "ativo": mantém o valor já gravado.
+        clienteRepository.findById(dto.getId())
+                .ifPresent(existente -> cliente.setAtivo(existente.getAtivo()));
         clienteRepository.save(cliente);
+    }
+
+    // Monta o Cliente (com Usuario e Endereco) campo a campo, sem o Dozer.
+    // O Dozer falha ao copiar a entidade Cidade dentro do Endereco
+    // ("Illegal object type for the method 'setCidade'"), então o grafo é montado aqui.
+    // Converte Cliente -> ClienteDTO campo a campo, pelo mesmo motivo do montarCliente.
+    private ClienteDTO paraDTO(Cliente c) {
+        ClienteDTO dto = new ClienteDTO();
+        dto.setId(c.getId());
+        Usuario origem = c.getPessoa();
+        if (origem != null) {
+            Usuario usuario = new Usuario();
+            usuario.setId(origem.getId());
+            usuario.setNome(origem.getNome());
+            usuario.setCpf(origem.getCpf());
+            usuario.setTelefone(origem.getTelefone());
+            usuario.setEmail(origem.getEmail());
+
+            Endereco enderecoOrigem = origem.getEndereco();
+            if (enderecoOrigem != null) {
+                Endereco endereco = new Endereco();
+                endereco.setId(enderecoOrigem.getId());
+                endereco.setRua(enderecoOrigem.getRua());
+                endereco.setNumero(enderecoOrigem.getNumero());
+                endereco.setBairro(enderecoOrigem.getBairro());
+                endereco.setComplemento(enderecoOrigem.getComplemento());
+                endereco.setCep(enderecoOrigem.getCep());
+                endereco.setCidade(enderecoOrigem.getCidade());
+                usuario.setEndereco(endereco);
+            }
+            dto.setPessoa(usuario);
+        }
+        return dto;
+    }
+
+    private List<ClienteDTO> paraDTOs(List<Cliente> lista) {
+        return lista.stream().map(this::paraDTO).toList();
+    }
+
+    private Cliente montarCliente(ClienteDTO dto) {
+        Cliente cliente = new Cliente();
+        cliente.setId(dto.getId());
+
+        Usuario origem = dto.getPessoa();
+        if (origem != null) {
+            Usuario usuario = new Usuario();
+            usuario.setId(origem.getId());
+            usuario.setNome(origem.getNome());
+            usuario.setCpf(origem.getCpf());
+            usuario.setTelefone(origem.getTelefone());
+            usuario.setEmail(origem.getEmail());
+
+            Endereco enderecoOrigem = origem.getEndereco();
+            if (enderecoOrigem != null) {
+                Endereco endereco = new Endereco();
+                endereco.setId(enderecoOrigem.getId());
+                endereco.setRua(enderecoOrigem.getRua());
+                endereco.setNumero(enderecoOrigem.getNumero());
+                endereco.setBairro(enderecoOrigem.getBairro());
+                endereco.setComplemento(enderecoOrigem.getComplemento() == null ? "" : enderecoOrigem.getComplemento());
+                endereco.setCep(enderecoOrigem.getCep());
+                endereco.setCidade(enderecoOrigem.getCidade());
+                usuario.setEndereco(endereco);
+            }
+            cliente.setPessoa(usuario);
+        }
+        return cliente;
     }
 
     // Só clientes ativos (os inativados ficam só no banco, preservando o histórico das OS).
     public List<ClienteDTO> findAll() {
         List<Cliente> modelCliente = clienteRepository.findAllAtivos();
-        return ObjectMapper.parseListObjects(modelCliente, ClienteDTO.class);
+        return paraDTOs(modelCliente);
     }
 
     public PaginaDTO<ClienteDTO> buscarPaginado(int page, int size, String q) {
@@ -61,7 +132,7 @@ public class ClienteService {
         Page<Cliente> resultado = clienteRepository.buscar(
                 PaginaDTO.textoBusca(q), PaginaDTO.soDigitos(q), pageable);
         return PaginaDTO.de(resultado,
-                ObjectMapper.parseListObjects(resultado.getContent(), ClienteDTO.class));
+                paraDTOs(resultado.getContent()));
     }
 
     /**
